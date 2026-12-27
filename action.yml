@@ -1,0 +1,93 @@
+name: humanlint
+description: Score Markdown prose in pull requests for machine-written filler and post the result as one sticky comment.
+author: ombharatiya
+branding:
+  icon: feather
+  color: green
+
+# Inputs other than github-token default to "" on purpose. An empty value
+# means "not set", so the `config` input can fill it. The effective defaults
+# are applied in src/config.js and listed in the README.
+inputs:
+  files:
+    description: 'Newline-separated globs of files to audit. Prefix with ! to exclude. Default: **/*.md and **/*.mdx.'
+    required: false
+    default: ''
+  changed-only:
+    description: 'On pull requests, audit only files the PR adds or modifies. Default: true.'
+    required: false
+    default: ''
+  min-score:
+    description: 'A file scoring below this (0 to 100) fails the gate. Default: 70.'
+    required: false
+    default: ''
+  fail-on:
+    description: 'error fails the step when any file is below min-score; never only reports. Default: error.'
+    required: false
+    default: ''
+  baseline-files:
+    description: 'Newline-separated globs of your own reference writing. Rhythm and density thresholds are calibrated from them. Default: none.'
+    required: false
+    default: ''
+  meta-files:
+    description: 'Newline-separated globs of JSON files whose string values are checked for typography and filler phrases. Default: none.'
+    required: false
+    default: ''
+  checks:
+    description: 'Comma or newline list of checks. "-name" disables one, plain names enable only those. Default: all.'
+    required: false
+    default: ''
+  extra-phrases:
+    description: 'Newline-separated phrases to flag in addition to the built-in list. Matched literally, case-insensitive.'
+    required: false
+    default: ''
+  allow-phrases:
+    description: 'Newline-separated built-in phrases to stop flagging.'
+    required: false
+    default: ''
+  thresholds:
+    description: 'YAML or JSON mapping of threshold overrides, for example "min-cv: 0.45". See the README for names.'
+    required: false
+    default: ''
+  comment:
+    description: 'sticky posts or updates one PR comment; off disables it. Default: sticky.'
+    required: false
+    default: ''
+  comment-key:
+    description: 'Distinguishes the sticky comment when several humanlint jobs run on one PR. Default: default.'
+    required: false
+    default: ''
+  annotations:
+    description: 'Emit inline annotations for low scores and findings. Default: true.'
+    required: false
+    default: ''
+  max-files:
+    description: 'Upper bound on files audited per run. Default: 200.'
+    required: false
+    default: ''
+  max-file-bytes:
+    description: 'Files larger than this are skipped. Default: 1048576.'
+    required: false
+    default: ''
+  config:
+    description: 'Inline YAML or JSON with any of the keys above. Explicit inputs win over it.'
+    required: false
+    default: ''
+  github-token:
+    description: 'Token for listing PR files and writing the comment.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: Lowest file score in this run (100 when nothing was audited).
+  average-score:
+    description: Average file score in this run.
+  passed:
+    description: '"true" when every file met min-score, otherwise "false".'
+  report-json:
+    description: Full report as JSON (scores, metrics, findings with line numbers).
+
+runs:
+  using: node24
+  main: src/main.js

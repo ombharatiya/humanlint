@@ -1,0 +1,20 @@
+# The Quick start workflow from the README, verbatim. Keep the two in sync.
+name: humanlint
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  prose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ombharatiya/humanlint@v1
+        with:
+          min-score: 70

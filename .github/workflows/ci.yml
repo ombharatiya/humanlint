@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+      - name: Check docs and sources for em and en dashes
+        run: |
+          if grep -rnP '[\x{2013}\x{2014}]' --include='*.md' --include='*.js' --include='*.yml' . ; then
+            echo "Found an em or en dash." && exit 1
+          fi
+
+  dogfood:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run humanlint on this repository's docs
+        id: humanlint
+        uses: ./
+        with:
+          files: |
+            README.md
+            SECURITY.md
+            CONTRIBUTING.md
+          changed-only: false
+          comment: off
+          min-score: 85
+      - name: Show outputs
+        env:
+          SCORE: ${{ steps.humanlint.outputs.score }}
+          PASSED: ${{ steps.humanlint.outputs.passed }}
+        run: echo "score=$SCORE passed=$PASSED"

@@ -1,0 +1,36 @@
+{
+  "name": "humanlint",
+  "version": "1.0.0",
+  "description": "Score Markdown prose for signs of machine-written filler. GitHub Action and CLI, no dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "author": "ombharatiya",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ombharatiya/humanlint.git"
+  },
+  "bin": {
+    "humanlint": "bin/humanlint.js"
+  },
+  "main": "src/main.js",
+  "files": [
+    "bin",
+    "src",
+    "action.yml"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "lint:prose": "node bin/humanlint.js README.md SECURITY.md CONTRIBUTING.md 'docs/**/*.md' --verbose"
+  },
+  "keywords": [
+    "github-action",
+    "markdown",
+    "writing",
+    "linter",
+    "ai-slop",
+    "prose"
+  ]
+}
