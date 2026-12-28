@@ -10,7 +10,7 @@ branding:
 # are applied in src/config.js and listed in the README.
 inputs:
   files:
-    description: 'Newline-separated globs of files to audit. Prefix with ! to exclude. Default: **/*.md and **/*.mdx.'
+    description: 'Newline-separated globs of files to audit. Prefix with ! to exclude. End with / for a whole folder. Default: **/*.md and **/*.mdx.'
     required: false
     default: ''
   changed-only:
@@ -86,7 +86,7 @@ outputs:
   passed:
     description: '"true" when every file met min-score, otherwise "false".'
   report-json:
-    description: Full report as JSON (scores, metrics, findings with line numbers).
+    description: Full report as JSON (scores, metrics, findings with positions). Holds text from the audited files, so treat it as untrusted.
 
 runs:
   using: node24
