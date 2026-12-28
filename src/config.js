@@ -4,7 +4,7 @@
 // so the code can tell "not set" apart from "set to the default value". The
 // real defaults live in DEFAULTS below and are documented in the README.
 
-import { CHECKS, DEFAULT_THRESHOLDS } from "./engine.js";
+import { CHECKS, validateThresholds } from "./engine.js";
 import { parseYaml } from "./yaml.js";
 
 export const DEFAULTS = Object.freeze({
@@ -50,10 +50,11 @@ function parseBool(key, v) {
   throw new Error(`Input "${key}" must be true or false, got "${v}".`);
 }
 
-function parseNumber(key, v, [lo, hi]) {
-  const n = typeof v === "number" ? v : Number(String(v).trim());
-  if (!Number.isFinite(n) || n < lo || n > hi) {
-    throw new Error(`Input "${key}" must be a number from ${lo} to ${hi}, got "${v}".`);
+function parseInteger(key, v, [lo, hi]) {
+  const text = typeof v === "string" ? v.trim() : v;
+  const n = typeof text === "number" ? text : typeof text === "string" && /^\d+$/.test(text) ? Number(text) : NaN;
+  if (!Number.isInteger(n) || n < lo || n > hi) {
+    throw new Error(`Input "${key}" must be a whole number from ${lo} to ${hi}, got "${v}".`);
   }
   return n;
 }
@@ -63,17 +64,8 @@ export function parseThresholds(v) {
   let obj = v;
   if (typeof v === "string") obj = parseStructured(v, "thresholds");
   if (obj === null || obj === undefined) return {};
-  if (typeof obj !== "object" || Array.isArray(obj)) throw new Error('Input "thresholds" must be a mapping of name: number.');
-  const out = {};
-  for (const [k, raw] of Object.entries(obj)) {
-    if (!Object.prototype.hasOwnProperty.call(DEFAULT_THRESHOLDS, k)) {
-      throw new Error(`Unknown threshold "${k}". Known thresholds: ${Object.keys(DEFAULT_THRESHOLDS).join(", ")}.`);
-    }
-    const n = Number(raw);
-    if (!Number.isFinite(n) || n < 0 || n > 10000) throw new Error(`Threshold "${k}" must be a non-negative number.`);
-    out[k] = n;
-  }
-  return out;
+  if (typeof obj !== "object" || Array.isArray(obj)) throw new Error('Input "thresholds" must be a mapping of name: number, for example "min-cv: 0.45".');
+  return validateThresholds(obj);
 }
 
 export function parseChecks(list) {
@@ -102,7 +94,7 @@ export function parseStructured(text, what = "config") {
     }
     return stripDangerous(obj);
   }
-  return parseYaml(t);
+  return parseYaml(t, what);
 }
 
 function stripDangerous(v) {
@@ -121,10 +113,10 @@ function stripDangerous(v) {
 function normalize(key, v) {
   if (LIST_KEYS.has(key)) return splitList(v, { commas: key === "checks" });
   if (BOOL_KEYS.has(key)) return parseBool(key, v);
-  if (INT_KEYS[key]) return parseNumber(key, v, INT_KEYS[key]);
+  if (INT_KEYS[key]) return parseInteger(key, v, INT_KEYS[key]);
   if (ENUMS[key]) {
     const s = String(v).trim().toLowerCase();
-    if (!ENUMS[key].includes(s)) throw new Error(`Input "${key}" must be one of ${ENUMS[key].join(", ")}, got "${v}".`);
+    if (!ENUMS[key].includes(s)) throw new Error(`Input "${key}" must be ${ENUMS[key].map((e) => `"${e}"`).join(" or ")}, got "${v}".`);
     return s;
   }
   if (key === "thresholds") return parseThresholds(v);
