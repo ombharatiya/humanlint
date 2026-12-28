@@ -6,6 +6,10 @@ A GitHub Action and CLI that reads the Markdown in a pull request and scores eac
 
 It has no dependencies. It never runs code from your repository. It only reads files as text.
 
+## Try it in the browser
+
+Paste a draft at [blogs.directory/humanise-ai](https://blogs.directory/humanise-ai/) to score it without installing anything. The page runs the same engine as the action and the CLI, and your draft stays in the browser.
+
 ## Quick start
 
 Add this file as `.github/workflows/humanlint.yml`:
