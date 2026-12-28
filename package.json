@@ -1,13 +1,17 @@
 {
   "name": "humanlint",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Score Markdown prose for signs of machine-written filler. GitHub Action and CLI, no dependencies.",
   "type": "module",
   "license": "MIT",
   "author": "ombharatiya",
+  "homepage": "https://github.com/ombharatiya/humanlint#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ombharatiya/humanlint.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ombharatiya/humanlint/issues"
   },
   "bin": {
     "humanlint": "bin/humanlint.js"
@@ -23,7 +27,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "lint:prose": "node bin/humanlint.js README.md SECURITY.md CONTRIBUTING.md 'docs/**/*.md' --verbose"
+    "lint:prose": "node bin/humanlint.js README.md SECURITY.md CONTRIBUTING.md CHANGELOG.md --min-score 85"
   },
   "keywords": [
     "github-action",

@@ -2,15 +2,16 @@
 //
 // Globs are matched segment by segment with a small wildcard matcher instead
 // of being compiled to regex, so a hostile pattern cannot cause catastrophic
-// backtracking. Supported syntax: *, ?, **, [abc], [a-z], [!a], {a,b}, and a
-// leading ! to exclude.
+// backtracking. Supported syntax: *, ?, **, [abc], [a-z], [!a], {a,b}, a
+// trailing / for "everything under this directory", and a leading ! to
+// exclude.
 
 import fs from "node:fs";
 import path from "node:path";
 
 const MAX_BRACE_EXPANSIONS = 64;
 const MAX_PATTERN_LEN = 512;
-const SKIP_DIRS = new Set([".git", "node_modules"]);
+export const SKIP_DIRS = new Set([".git", "node_modules"]);
 
 export function expandBraces(pattern) {
   const out = [];
@@ -103,7 +104,9 @@ function matchClass(pat, i, ch) {
   return { end: j + 1, ok: negate ? !ok : ok };
 }
 
-function matchSegments(pSegs, sSegs) {
+// With `dot`, wildcards also match names that start with a dot. Excludes
+// use it: "!docs/**" means everything under docs, hidden folders included.
+function matchSegments(pSegs, sSegs, dot = false) {
   const memo = new Map();
   const go = (pi, si) => {
     const key = pi * 10007 + si;
@@ -111,12 +114,12 @@ function matchSegments(pSegs, sSegs) {
     let res;
     if (pi === pSegs.length) res = si === sSegs.length;
     else if (pSegs[pi] === "**") {
-      res = go(pi + 1, si) || (si < sSegs.length && !sSegs[si].startsWith(".") && go(pi, si + 1));
+      res = go(pi + 1, si) || (si < sSegs.length && (dot || !sSegs[si].startsWith(".")) && go(pi, si + 1));
     } else if (si === sSegs.length) res = false;
     else {
       const seg = sSegs[si];
       // Like most glob tools, * does not match dotfiles unless the pattern says so.
-      const dotOk = !seg.startsWith(".") || pSegs[pi].startsWith(".");
+      const dotOk = dot || !seg.startsWith(".") || pSegs[pi].startsWith(".");
       res = dotOk && matchSegment(pSegs[pi], seg) && go(pi + 1, si + 1);
     }
     memo.set(key, res);
@@ -138,7 +141,34 @@ export function validatePattern(raw) {
   return pattern;
 }
 
-// Build a matcher from a list of globs. Later "!" patterns exclude.
+// Can a file somewhere under this directory match the pattern?
+function mayContain(pSegs, dSegs) {
+  const memo = new Map();
+  const go = (pi, di) => {
+    const key = pi * 10007 + di;
+    if (memo.has(key)) return memo.get(key);
+    let res;
+    if (di === dSegs.length) res = pi < pSegs.length;
+    else if (pi === pSegs.length) res = false;
+    else if (pSegs[pi] === "**") res = go(pi + 1, di) || (!dSegs[di].startsWith(".") && go(pi, di + 1));
+    else {
+      const seg = dSegs[di];
+      const dotOk = !seg.startsWith(".") || pSegs[pi].startsWith(".");
+      res = dotOk && matchSegment(pSegs[pi], seg) && go(pi + 1, di + 1);
+    }
+    memo.set(key, res);
+    return res;
+  };
+  return go(0, 0);
+}
+
+/**
+ * Build a matcher from a list of globs. "!" patterns exclude, wherever they
+ * appear in the list, and they also cover names that start with a dot. The
+ * returned function takes a relative POSIX path. Its
+ * `skipDir(relDir)` method tells a directory walk which subtrees cannot hold
+ * a match, so narrow globs keep the walk small.
+ */
 export function compileGlobs(patterns) {
   const include = [];
   const exclude = [];
@@ -146,16 +176,25 @@ export function compileGlobs(patterns) {
     if (!raw || !raw.trim()) continue;
     const p = validatePattern(raw);
     const neg = p.startsWith("!");
-    const body = (neg ? p.slice(1) : p).replace(/^\.\//, "");
+    let body = (neg ? p.slice(1) : p).replace(/^\.\//, "");
+    if (body.endsWith("/")) body += "**";
     for (const e of expandBraces(body)) {
       (neg ? exclude : include).push(e.split("/").filter((s) => s !== ""));
     }
   }
-  return (relPath) => {
+  const match = (relPath) => {
     const segs = relPath.split("/");
+    if (segs.some((s) => SKIP_DIRS.has(s))) return false;
     if (!include.some((p) => matchSegments(p, segs))) return false;
-    return !exclude.some((p) => matchSegments(p, segs));
+    return !exclude.some((p) => matchSegments(p, segs, true));
   };
+  match.skipDir = (relDir) => {
+    const segs = relDir.split("/");
+    if (segs.some((s) => SKIP_DIRS.has(s))) return true;
+    if (exclude.some((p) => p[p.length - 1] === "**" && matchSegments(p, segs, true))) return true;
+    return !include.some((p) => mayContain(p, segs));
+  };
+  return match;
 }
 
 // Confirm that relPath names a regular file inside the workspace, reached
@@ -185,8 +224,9 @@ export function confinedFile(workspaceReal, relPath) {
 }
 
 // Walk the workspace without following symlinks. Returns sorted relative
-// POSIX paths of regular files that match.
-export function walk(workspaceReal, match, { maxEntries = 50000 } = {}) {
+// POSIX paths of regular files that match. Directories that cannot hold a
+// match are not entered.
+export function walk(workspaceReal, match, { maxEntries = 200000 } = {}) {
   const out = [];
   let entries = 0;
   const stack = [""];
@@ -201,12 +241,13 @@ export function walk(workspaceReal, match, { maxEntries = 50000 } = {}) {
     }
     for (const d of list) {
       if (++entries > maxEntries) {
-        throw new Error(`Workspace has more than ${maxEntries} entries. Narrow the globs.`);
+        throw new Error(`More than ${maxEntries} files and folders to search. Narrow "files" to the folders that hold your prose, for example "docs/**/*.md".`);
       }
       const childRel = rel ? `${rel}/${d.name}` : d.name;
       if (d.isSymbolicLink()) continue;
       if (d.isDirectory()) {
-        if (!SKIP_DIRS.has(d.name)) stack.push(childRel);
+        const skip = match.skipDir ? match.skipDir(childRel) : SKIP_DIRS.has(d.name);
+        if (!skip) stack.push(childRel);
       } else if (d.isFile() && match(childRel)) {
         out.push(childRel);
       }
